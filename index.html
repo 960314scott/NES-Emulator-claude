@@ -34,7 +34,7 @@ p{margin:0;font-size:14px;opacity:.8;text-align:center;max-width:640px}
 <p id="msg">選擇或拖曳 .nes 檔案到此頁面（請使用你自己合法持有的 ROM）</p>
 <div class="tp"><div class="d"><i></i><b data-b="16">▲</b><i></i><b data-b="64">◀</b><i></i><b data-b="128">▶</b><i></i><b data-b="32">▼</b><i></i></div><div><b class="w" data-b="4">Select</b><b class="w" data-b="8">Start</b></div><div><b data-b="2">B</b><b data-b="1">A</b></div></div>
 <details class="tas" id="tasBox" open><summary>TAS 工具（錄製・播放・逐幀・倒帶・存檔・編輯）</summary>
-<div class="r"><button id="bPause">⏸ 暫停 (P)</button><button id="bStep">⏭ 單幀 (.)</button><button id="bRew">⏪ 倒帶（按住／Backspace）</button><label>速度 <select id="sSpeed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="0">最快</option></select></label></div>
+<div class="r"><button id="bPause">⏸ 暫停 (P)</button><button id="bStep">⏭ 單幀 (.)</button><button id="bRew">⏪ 倒帶（按住／Backspace）</button><label>CPU/PPU 對齊 <select id="sAlign"><option value="0">0（預設）</option><option value="1">1</option><option value="2">2</option></select></label> <label>速度 <select id="sSpeed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="0">最快</option></select></label></div>
 <div class="r"><button id="bRecP">⏺ 從開機錄製</button><button id="bRecH">⏺ 從目前位置錄製</button><button id="bEdit">✎ 新建電影（逐幀編輯）</button><button id="bPlay">▶ 播放電影</button><button id="bStop">⏹ 停止</button></div>
 <div class="r"><label>存檔位 <select id="sSlot"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label><button id="bSave">💾 存檔 (F5)</button><button id="bLoad">📂 讀檔 (F7)</button><button id="bSaveF">匯出存檔</button><label class="btn">匯入存檔<input type="file" id="fState" hidden></label></div>
 <div class="r"><button id="bExp">匯出 .fm2</button><button id="bExpJ">匯出 .nestas</button><label class="btn">匯入電影（.fm2 / .bk2 / .nestas）<input type="file" id="fMov" accept=".fm2,.bk2,.nestas,.json" hidden></label></div>
@@ -50,7 +50,7 @@ const PAL=[0x666666,0x002A88,0x1412A7,0x3B00A4,0x5C007E,0x6E0040,0x6C0600,0x561D
 0xFFFEFF,0x64B0FF,0x9290FF,0xC676FF,0xF36AFF,0xFE6ECC,0xFE8170,0xEA9E22,0xBCBE00,0x88D800,0x5CE430,0x45E082,0x48CDDE,0x4F4F4F,0,0,
 0xFFFEFF,0xC0DFFF,0xD3D2FF,0xE8C8FF,0xFBC2FF,0xFEC4EA,0xFECCC5,0xF7D8A5,0xE4E594,0xCFEF96,0xBDF4AB,0xB3F3CC,0xB5EBF2,0xB8B8B8,0,0].map(c=>(0xFF000000|((c&255)<<16)|(c&0xFF00)|(c>>16))>>>0);
 
-function NES(rom){
+function NES(rom,al){
  if(rom[0]!=0x4e||rom[1]!=0x45||rom[2]!=0x53)throw Error('不是有效的 iNES (.nes) 檔案');
  const f6=rom[6],mp=(f6>>4)|(rom[7]&0xf0),np=rom[4],nc=rom[5];
  if(![0,1,2,3,4,7,66].includes(mp))throw Error('尚未支援 Mapper '+mp);
@@ -182,7 +182,7 @@ function NES(rom){
    if(vis&&dot>0&&dot<257)pixel(dot-1);
    if(pre&&dot==1){st&=0x1f;updNmi()}
   }
-  if(sl==241&&dot==1){if(!noV)st|=128;noV=0;updNmi()}
+  if(sl==241&&dot==1){vbE=1;if(!noV)st|=128;noV=0;updNmi()}
   if(pre&&dot==339&&rn&&odd)dot++;
   if(++dot>340){dot=0;if(++sl>261){sl=0;odd^=1;fd=1}}
  };
@@ -202,13 +202,13 @@ function NES(rom){
   if(r==2){for(let i=5;i<8;i++)obT[i]=cyc;ob=ob&0x1f|q&0xe0}else if(r==4||r==7){obT.fill(cyc);ob=q}return q};
 
  // 匯流排
- let pad=0,sh=0,stb=0,stbD=0,ib=0,o2f=0,fa=0,cor=-1,rnP=0,sq0=0,sq1=0,db=0,dmaP=-1,inDma=0,oamReq=0,oamSrc=0;
+ let pad=0,sh=0,pad2=0,sh2=0,stb=0,stbD=0,pollEv=0,vbE=0,pollL=0,pollD=0,pollF=0,subM=0,ib=0,o2f=0,fa=0,cor=-1,rnP=0,sq0=0,sq1=0,db=0,dmaP=-1,inDma=0,oamReq=0,oamSrc=0;
  const bus=a=>{
   if(a<0x2000)return ram[a&2047];
   if(a<0x4000)return preg(a&7);
   if(a==0x4015)return APU.r()|ib&0x20;
   if(a==0x4016){let r;if(stb)r=pad&1;else{r=sh&1;sh=sh>>1|128}return r|db&0xe0}
-  if(a==0x4017)return db&0xe0;
+  if(a==0x4017){let r;if(stb)r=pad2&1;else{r=sh2&1;sh2=sh2>>1|128}return r|db&0xe0}
   if(a>=0x8000)return prg[P[a>>13&3]+(a&8191)];
   if(a>=0x6000&&mp)return prgRam[a&8191];
   return db};
@@ -216,14 +216,14 @@ function NES(rom){
   if(a<0x2000)ram[a&2047]=q;
   else if(a<0x4000)pw(a&7,q);
   else if(a==0x4014)dmaP=q;
-  else if(a==0x4016){stb=q&1}
+  else if(a==0x4016){if((q&1)&&!stb)pollL=1;if(!(q&1))pollF=1;stb=q&1}
   else if(a<0x4018)APU.w(a,q);
   else if(a>=0x8000)mw(a,q);
   else if(a>=0x6000&&mp)prgRam[a&8191]=q};
 
  // CPU（每個週期 = 一次匯流排存取，PPU 同步前進 3 點）
  let lastRdDma=0,dumDma=0,pc=0,A=0,X=0,Y=0,S=0xfd,fN=0,fV=0,fZ=0,fC=0,fI=1,fD=0,cyc=0,pol=0,pol0=0,bh=0,cr=0;
- const end=(k=2)=>{ppu(k);if(stbD&&(cyc&1))sh=pad;cyc++;stbD=stb;APU.cyc();if(nmiO&&!nmiP)nmiE=1;nmiP=nmiO;pol0=pol;pol=nmiE||((irq||APU.il)&&!fI)?1:0};
+ const end=(k=2)=>{ppu(k);if(stbD&&(cyc&1)){if(!(subM&&pollD)){sh=pad;sh2=pad2}if(pollL){pollL=0;pollEv=1;pollD=1}}if(pollF){pollD=0;pollF=0}cyc++;stbD=stb;APU.cyc();if(nmiO&&!nmiP)nmiE=1;nmiP=nmiO;pol0=pol;pol=nmiE||((irq||APU.il)&&!fI)?1:0};
  const rd=a=>{a&=0xffff;lastRdDma=0;if(!inDma&&(oamReq||APU.dm.req)){dmaRun(a);lastRdDma=1}const e4=a>=0x2000&&a<0x4000&&(a&7)==4;ppu(e4?1:2);let q=bus(a);const e2=a>=0x2000&&a<0x4000&&(a&7)==2;if(e2){ppu(1);q=q&0x9f|st&0x60}if(a!=0x4015)db=q;if(!inDma)ib=q;end(e2?0:e4?2:1);return q};
  const oamRdS=(s,a)=>{
   if(a>=0x4000&&a<0x4020){
@@ -320,10 +320,10 @@ function NES(rom){
   wr(ad,r)};
 
  fI=1;pc=bus(0xfffc)|bus(0xfffd)<<8;
- for(let i=0;i<7;i++){ppu(3);cyc++;APU.cyc()}
- const snap=()=>({sr,mc,c0,c1,pb,bs,il,ic,ie,irq,ctrl,mask,st,oa,v,t,fx,w,buf,ob,sl,dot,odd,fd,nmiO,nmiE,nmiP,noV,bgL,bgH,atL,atH,nId,nAt,nLo,nHi,sn,s0c,r2,stk,n0,sa,aH0,cp,inR,aH,aL,cdn,ovb,s0a,s0v,scnt,si,pad,sh,stb,stbD,ib,o2f,fa,cor,rnP,sq0,sq1,db,dmaP,inDma,oamReq,oamSrc,lastRdDma,dumDma,pc,A,X,Y,S,fN,fV,fZ,fC,fI,fD,cyc,pol,pol0,bh,cr,ram:ram.slice(),prgRam:prgRam.slice(),vram:vram.slice(),oam:oam.slice(),pal:pal.slice(),soam:soam.slice(),chrR:chrRam?chr.slice():null,P:P.slice(),C:C.slice(),tLo:tLo.slice(),tHi:tHi.slice(),tAt:tAt.slice(),tX:tX.slice(),sAct:sAct.slice(),mh:mh.slice(),obT:obT.slice(),rg:rg.slice(),nta:nta.slice()});
- const load=o=>{({sr,mc,c0,c1,pb,bs,il,ic,ie,irq,ctrl,mask,st,oa,v,t,fx,w,buf,ob,sl,dot,odd,fd,nmiO,nmiE,nmiP,noV,bgL,bgH,atL,atH,nId,nAt,nLo,nHi,sn,s0c,r2,stk,n0,sa,aH0,cp,inR,aH,aL,cdn,ovb,s0a,s0v,scnt,si,pad,sh,stb,stbD,ib,o2f,fa,cor,rnP,sq0,sq1,db,dmaP,inDma,oamReq,oamSrc,lastRdDma,dumDma,pc,A,X,Y,S,fN,fV,fZ,fC,fI,fD,cyc,pol,pol0,bh,cr}=o);ram.set(o.ram);prgRam.set(o.prgRam);vram.set(o.vram);oam.set(o.oam);pal.set(o.pal);soam.set(o.soam);if(o.chrR)chr.set(o.chrR);for(let i=0;i<P.length;i++)P[i]=o.P[i];for(let i=0;i<C.length;i++)C[i]=o.C[i];for(let i=0;i<tLo.length;i++)tLo[i]=o.tLo[i];for(let i=0;i<tHi.length;i++)tHi[i]=o.tHi[i];for(let i=0;i<tAt.length;i++)tAt[i]=o.tAt[i];for(let i=0;i<tX.length;i++)tX[i]=o.tX[i];for(let i=0;i<sAct.length;i++)sAct[i]=o.sAct[i];for(let i=0;i<mh.length;i++)mh[i]=o.mh[i];for(let i=0;i<obT.length;i++)obT[i]=o.obT[i];rg=o.rg.slice();nta=o.nta.slice()};
- return{snap,load,set:p=>pad=p,dbg:()=>pc,frame(){
+ ppu(al|0);for(let i=0;i<7;i++){ppu(3);cyc++;APU.cyc()}
+ const snap=()=>({sr,mc,c0,c1,pb,bs,il,ic,ie,irq,ctrl,mask,st,oa,v,t,fx,w,buf,ob,sl,dot,odd,fd,nmiO,nmiE,nmiP,noV,bgL,bgH,atL,atH,nId,nAt,nLo,nHi,sn,s0c,r2,stk,n0,sa,aH0,cp,inR,aH,aL,cdn,ovb,s0a,s0v,scnt,si,pad,sh,pad2,sh2,stb,stbD,pollL,pollD,pollF,subM,ib,o2f,fa,cor,rnP,sq0,sq1,db,dmaP,inDma,oamReq,oamSrc,lastRdDma,dumDma,pc,A,X,Y,S,fN,fV,fZ,fC,fI,fD,cyc,pol,pol0,bh,cr,ram:ram.slice(),prgRam:prgRam.slice(),vram:vram.slice(),oam:oam.slice(),pal:pal.slice(),soam:soam.slice(),chrR:chrRam?chr.slice():null,P:P.slice(),C:C.slice(),tLo:tLo.slice(),tHi:tHi.slice(),tAt:tAt.slice(),tX:tX.slice(),sAct:sAct.slice(),mh:mh.slice(),obT:obT.slice(),rg:rg.slice(),nta:nta.slice()});
+ const load=o=>{({sr,mc,c0,c1,pb,bs,il,ic,ie,irq,ctrl,mask,st,oa,v,t,fx,w,buf,ob,sl,dot,odd,fd,nmiO,nmiE,nmiP,noV,bgL,bgH,atL,atH,nId,nAt,nLo,nHi,sn,s0c,r2,stk,n0,sa,aH0,cp,inR,aH,aL,cdn,ovb,s0a,s0v,scnt,si,pad,sh,pad2,sh2,stb,stbD,pollL,pollD,pollF,subM,ib,o2f,fa,cor,rnP,sq0,sq1,db,dmaP,inDma,oamReq,oamSrc,lastRdDma,dumDma,pc,A,X,Y,S,fN,fV,fZ,fC,fI,fD,cyc,pol,pol0,bh,cr}=o);ram.set(o.ram);prgRam.set(o.prgRam);vram.set(o.vram);oam.set(o.oam);pal.set(o.pal);soam.set(o.soam);if(o.chrR)chr.set(o.chrR);for(let i=0;i<P.length;i++)P[i]=o.P[i];for(let i=0;i<C.length;i++)C[i]=o.C[i];for(let i=0;i<tLo.length;i++)tLo[i]=o.tLo[i];for(let i=0;i<tHi.length;i++)tHi[i]=o.tHi[i];for(let i=0;i<tAt.length;i++)tAt[i]=o.tAt[i];for(let i=0;i<tX.length;i++)tX[i]=o.tX[i];for(let i=0;i<sAct.length;i++)sAct[i]=o.sAct[i];for(let i=0;i<mh.length;i++)mh[i]=o.mh[i];for(let i=0;i<obT.length;i++)obT[i]=o.obT[i];rg=o.rg.slice();nta=o.nta.slice()};
+ return{snap,load,sub(){subM=1;pollEv=0;vbE=0;while(!pollEv&&!vbE)step();return pollEv?1:0},subEnd(){subM=0},set:p=>{pad=p&255;pad2=p>>8&255},dbg:()=>pc,frame(){
   fd=0;while(!fd)step();
   // 防卡死：連續約 2 秒瘋狂輪詢 $2002 卻等不到旗標，就強制給出旗標讓測試繼續（該測試會顯示 FAIL）
   if(r2>3000){if(++stk>=120){st|=0xc0;updNmi();stk=0}}else stk=0;
@@ -417,15 +417,28 @@ document.querySelectorAll('.tp b').forEach(e=>{const m=+e.dataset.b,on=x=>{x.pre
 // ===== 入力・TAS 工具 =====
 let nes=null,last=0,acc=0,pad=0;
 const BN=['A','B','Select','Start','↑','↓','←','→'],FMC='RLDUTSBA';
-const T={rom:null,romName:'',frame:0,mode:'free',mov:[],anchor:null,rerec:0,paused:false,speed:1,step:0,rew:false,slot:0,slots:[],ring:[],gz:new Map(),lastInp:0,tl:false};
+const T={sub:false,li:0,align:0,rom:null,romName:'',frame:0,mode:'free',mov:[],anchor:null,rerec:0,paused:false,speed:1,step:0,rew:false,slot:0,slots:[],ring:[],gz:new Map(),lastInp:0,tl:false};
 const info=m=>{$('msg').textContent=m};
-const snapAll=()=>({c:nes.snap(),a:APU.asnap(),f:T.frame});
-const restore=s=>{nes.load(s.c);APU.aload(s.a);T.frame=s.f};
+const snapAll=()=>({c:nes.snap(),a:APU.asnap(),f:T.frame,li:T.li});
+const restore=s=>{nes.load(s.c);APU.aload(s.a);T.frame=s.f;T.li=s.li||0};
 const purge=()=>{for(const k of [...T.gz.keys()])if(k>T.frame)T.gz.delete(k)};
-function power(){APU.init();nes=NES(T.rom);T.frame=0;T.ring.length=0;T.gz.clear();T.gz.set(0,snapAll())}
+function power(){APU.init();nes=NES(T.rom,T.align);T.frame=0;T.li=0;T.ring.length=0;T.gz.clear();T.gz.set(0,snapAll())}
 function trunc(){if(T.mode==='rec'){T.mov.length=Math.min(T.mov.length,T.frame);T.rerec++;purge()}}
+// 輪詢模式（SubNESHawk）：每次手把被讀取就消耗一行輸入，直到影格邊界（VBlank 開始）
+function subFrame(){
+ for(;;){
+  if(T.li>=T.mov.length){nes.subEnd();nes.set(0);nes.frame();return}
+  nes.set(T.mov[T.li]);const p=nes.sub();T.li++;
+  if(!p)return}}
 function runFrame(keep,audio){
  const f=T.frame;let inp;
+ if(T.sub&&T.mode==='play'){
+  if(T.li>=T.mov.length){T.mode='free';T.paused=true;info('電影播放完畢');return false}
+  if(f%20==0&&!T.gz.has(f))T.gz.set(f,snapAll());
+  if(keep){T.ring.push({s:snapAll(),inp:0});if(T.ring.length>600)T.ring.shift()}else T.ring.length=0;
+  subFrame();T.frame++;T.lastInp=T.mov[Math.max(0,T.li-1)]||0;
+  if(audio)APU.gen();
+  return true}
  if(T.mode==='play'){if(f>=T.mov.length){T.mode='free';T.paused=true;info('電影播放完畢');return false}inp=T.mov[f]}
  else if(T.mode==='edit'){while(T.mov.length<=f)T.mov.push(0);inp=T.mov[f]}
  else{inp=pad|tp;if(T.mode==='rec')T.mov[f]=inp;else T.tl=false}
@@ -436,7 +449,7 @@ function runFrame(keep,audio){
  return true}
 function rewTick(){
  const e=T.ring.pop();if(!e)return false;
- restore(e.s);nes.set(e.inp);nes.frame();restore(e.s);
+ restore(e.s);if(T.sub&&T.mode==='play')subFrame();else{nes.set(e.inp);nes.frame()}restore(e.s);
  if(T.mode==='rec'){T.mov.length=Math.min(T.mov.length,T.frame);purge()}
  return true}
 function seekTo(tgt){
@@ -446,6 +459,7 @@ function seekTo(tgt){
  T.ring.length=0}
 function editCell(f,b){
  if(f<0||!nes)return false;
+ if(T.sub){info('輪詢（SubNESHawk）電影目前只能播放，不能逐格編輯');return false}
  if(!T.tl&&f<T.frame){info('目前狀態已脫離電影時間線，請先「播放電影」或「新建電影」');return false}
  while(T.mov.length<=f)T.mov.push(0);T.mov[f]^=1<<b;
  for(const k of [...T.gz.keys()])if(k>f)T.gz.delete(k);
@@ -455,12 +469,12 @@ function startRec(fromPower){
  if(!nes)return;
  if(fromPower){power();T.anchor=null}
  else{const a=snapAll();a.f=0;T.anchor=a;T.frame=0;T.ring.length=0;T.gz.clear();T.gz.set(0,a)}
- Object.assign(T,{mov:[],rerec:0,mode:'rec',paused:false,tl:true})}
+ Object.assign(T,{sub:false,mov:[],rerec:0,mode:'rec',paused:false,tl:true})}
 function startPlay(){
  if(!nes||!T.mov.length)return info('沒有可播放的電影');
  if(T.anchor)restore(T.anchor);else power();
  T.ring.length=0;T.gz.clear();T.gz.set(0,snapAll());Object.assign(T,{mode:'play',paused:false,tl:true})}
-function newEdit(){if(!nes)return;power();T.anchor=null;Object.assign(T,{mov:[],rerec:0,mode:'edit',paused:true,tl:true})}
+function newEdit(){if(!nes)return;power();T.anchor=null;Object.assign(T,{sub:false,mov:[],rerec:0,mode:'edit',paused:true,tl:true})}
 function saveSlot(i){T.slots[i]={s:snapAll(),img:fb.slice()};info('已存入存檔位 '+i)}
 function loadSlot(i){
  const e=T.slots[i];if(!e)return info('存檔位 '+i+' 是空的');
@@ -472,21 +486,21 @@ const ser=o=>JSON.stringify(o,(k,v)=>ArrayBuffer.isView(v)?{__t:v.constructor.na
 const de=s=>JSON.parse(s,(k,v)=>v&&v.__t?new (v.__t==='Uint32Array'?Uint32Array:Uint8Array)(unb64(v.d).buffer):v);
 function toFM2(){
  const L=['version 3','emuVersion 22020','rerecordCount '+T.rerec,'palFlag 0','romFilename '+T.romName.replace(/\.nes$/i,''),'comment author NES-Emulator','fourscore 0','microphone 0','port0 1','port1 0','port2 0','FDS 0','NewPPU 0'];
- for(const v of T.mov){let a='';for(let i=0;i<8;i++)a+=(v>>(7-i)&1)?FMC[i]:'.';L.push('|0|'+a+'|........||')}
+ for(const v of T.mov){let a='',b='';for(let i=0;i<8;i++){a+=(v>>(7-i)&1)?FMC[i]:'.';b+=(v>>(15-i)&1)?FMC[i]:'.'}L.push('|0|'+a+'|'+b+'||')}
  return L.join('\n')+'\n'}
 function fromFM2(txt){
  const mov=[];let rr=0;
  for(const ln of txt.split(/\r?\n/)){
-  if(ln[0]==='|'){const f=ln.split('|')[2]||'';let v=0;for(let i=0;i<8;i++){const c=f[i];if(c&&c!=='.'&&c!==' ')v|=1<<(7-i)}mov.push(v)}
+  if(ln[0]==='|'){const sp=ln.split('|'),f=sp[2]||'',g=sp[3]||'';let v=0;for(let i=0;i<8;i++){const c=f[i];if(c&&c!=='.'&&c!==' ')v|=1<<(7-i);const d=g[i];if(d&&d!=='.'&&d!==' ')v|=1<<(15-i)}mov.push(v)}
   else if(ln.startsWith('rerecordCount'))rr=+ln.split(' ')[1]||0}
  return{mov,rr}}
 function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function importMovie(txt){
- let mov,anchor=null,rr=0;
- if(txt.trim()[0]==='{'){const o=de(txt);mov=Array.from(unb64(o.mov));anchor=o.anchor||null;rr=o.rerec||0}
+ let mov,anchor=null,rr=0,sub=false,al=0;
+ if(txt.trim()[0]==='{'){const o=de(txt);mov=Array.from(unb64(o.mov));if(o.mov2){const h=unb64(o.mov2);mov=mov.map((v,i)=>v|(h[i]||0)<<8)}anchor=o.anchor||null;rr=o.rerec||0;sub=!!o.sub;al=o.align|0}
  else{const r=fromFM2(txt);mov=r.mov;rr=r.rr}
  if(!mov.length)throw new Error('電影檔裡沒有任何輸入幀，格式可能不正確');
- T.mov=mov;T.anchor=anchor;T.rerec=rr;
+ T.mov=mov;T.anchor=anchor;T.rerec=rr;T.sub=sub;T.align=al;$('sAlign').value=al;
  Object.assign(T,{mode:'free',tl:false});info('已匯入電影：'+T.mov.length+' 幀（按「播放電影」從頭播放）')}
 // ---- BK2（BizHawk）匯入：BK2 其實是 ZIP，內含 Header.txt 與 Input Log.txt ----
 const td=new TextDecoder();
@@ -513,29 +527,33 @@ async function parseBk2(buf){
  const H={};for(const l of hd.split(/\r?\n/)){const m=l.match(/^(\S+)\s+(.*)$/);if(m)H[m[1]]=m[2].trim()}
  if(H.Platform&&!/^nes$/i.test(H.Platform))throw new Error('此 BK2 的平台是 '+H.Platform+'，只支援 NES');
  if(/^true$/i.test(H.StartsFromSavestate||'')||z.names.some(n=>/^savestate/i.test(n)))throw new Error('此 BK2 是從存檔狀態開始的，無法匯入（需要 BizHawk 的存檔）');
+ // SubNESHawk：每一行輸入持續 VBlankCount 個 NES 影格
+ const sub=/subnes/i.test(H.Core||''),rep=1;
  const bit={up:16,down:32,left:64,right:128,select:4,start:8,b:2,a:1};
- let map=null;const mov=[],resets=[];
+ let groups=null;const lines=[],resets=[];
  for(const ln of lg.split(/\r?\n/)){
-  if(ln.startsWith('LogKey:')){
-   const seen={};
-   map=ln.slice(7).split('|').map(s=>s.replace(/#/g,'').trim()).filter(Boolean).map(n=>{
-    const m=n.match(/^(P1\s+)?(Up|Down|Left|Right|Select|Start|B|A)$/i);
-    if(!m)return /^reset$/i.test(n)?'R':/^power$/i.test(n)?'W':0;
-    const k=m[2].toLowerCase();if(!m[1]){if(seen[k])return 0;seen[k]=1}return bit[k]})}
-  else if(map&&ln[0]==='|'){
-   const f=ln.replace(/\|/g,'');let v=0;
-   for(let i=0;i<map.length;i++){
-    const c=f[i];if(c===undefined||c==='.'||c===' ')continue;const t=map[i];
-    if(t==='R')resets.push(mov.length);else if(t==='W'){if(mov.length>0)resets.push(mov.length)}else v|=t}
-   mov.push(v)}}
- if(!map)throw new Error('Input Log.txt 格式不認得（找不到 LogKey）');
- if(!mov.length)throw new Error('BK2 內沒有任何輸入幀');
- return{mov,rr:+(H.rerecordCount||0)||0,resets,name:H.GameName||''}}
+  if(ln.startsWith('LogKey:')){groups=ln.slice(7).split('#').map(g=>g.split('|').map(s=>s.trim()).filter(Boolean)).filter(g=>g.length)}
+  else if(groups&&ln[0]==='|'){
+   const segs=ln.split('|').slice(1,-1),seen={};let v=0;
+   groups.forEach((g,gi)=>{
+    let s=segs[gi]||'',names=g;
+    if(/^reset cycle$/i.test(g[0])){const c=s.indexOf(',');s=c>=0?s.slice(c+1):s;names=g.slice(1)}
+    names.forEach((n,i)=>{
+     const ch=s[i];if(ch===undefined||ch==='.'||ch===' ')return;
+     if(/^reset$/i.test(n)){resets.push(lines.length*rep);return}
+     if(/^power$/i.test(n)){if(lines.length>0)resets.push(lines.length*rep);return}
+     const m=n.match(/^(?:P([12])\s+)?(Up|Down|Left|Right|Select|Start|B|A)$/i);if(!m)return;
+     const k=m[2].toLowerCase();if(!m[1]){if(seen[k])return;seen[k]=1}
+     v|=bit[k]<<(m[1]==='2'?8:0)})});
+   lines.push(v)}}
+ if(!groups)throw new Error('Input Log.txt 格式不認得（找不到 LogKey）');
+ if(!lines.length)throw new Error('BK2 內沒有任何輸入幀');
+ return{mov:lines,sub,rr:+(H.rerecordCount||0)||0,resets,name:H.GameName||'',rep:1,lines:lines.length,core:H.Core||'',vb:+H.VBlankCount||0}}
 async function importFile(f){
  const buf=await f.arrayBuffer(),u=new Uint8Array(buf);
  if(u[0]===0x50&&u[1]===0x4b){
-  const r=await parseBk2(buf);T.mov=r.mov;T.rerec=r.rr;T.anchor=null;Object.assign(T,{mode:'free',tl:false});
-  info('已匯入 BK2 電影：'+T.mov.length+' 幀'+(r.name?'（'+r.name+'）':'')+(r.resets.length?'　⚠ 含重置動作（第 '+r.resets.slice(0,3).join('、')+(r.resets.length>3?' 等':'')+' 幀），本模擬器不支援電影中途重置，可能在該處失去同步':'')+'　（按「播放電影」從頭播放）')}
+  const r=await parseBk2(buf);T.mov=r.mov;T.rerec=r.rr;T.anchor=null;T.sub=!!r.sub;if(r.sub)T.align=1;$('sAlign').value=T.align;Object.assign(T,{mode:'free',tl:false});
+  info('已匯入 BK2 電影：'+T.mov.length+(r.sub?' 行':' 影格')+(r.name?'（'+r.name+'）':'')+(r.sub?'　'+r.core+' 輪詢模式：每一行＝一次手把讀取或一個影格邊界（共 '+r.vb+' 個影格），已把 CPU/PPU 對齊設為 1':'')+(r.resets.length?'　⚠ 含重置動作（第 '+r.resets.slice(0,3).join('、')+(r.resets.length>3?' 等':'')+' 影格），本模擬器不支援電影中途重置，可能在該處失去同步':'')+'　（按「播放電影」從頭播放）')}
  else importMovie(td.decode(u))}
 // 介面
 const RR=17,roll=$('roll');let rollC=0,rollOpen=false;
@@ -549,7 +567,7 @@ function drawRoll(){
   const v=T.mov[f]||0;for(let b=0;b<8;b++)d.children[b+1].className=(v>>b&1)?'on':''}}
 function hud(){
  const m={free:'自由',rec:'錄製中 ●',play:'播放中 ▶',edit:'編輯'}[T.mode];
- $('hud').textContent=m+'　幀 '+T.frame+'／'+T.mov.length+'　重錄 '+T.rerec+'　'+(T.paused?'已暫停':(T.speed?T.speed+'×':'最快'))+(T.mode!=='free'||T.tl?'':'　（自由遊玩中）');
+ $('hud').textContent=m+'　幀 '+T.frame+(T.sub?'　輪詢 '+T.li+'／'+T.mov.length:'／'+T.mov.length)+'　重錄 '+T.rerec+'　'+(T.paused?'已暫停':(T.speed?T.speed+'×':'最快'))+(T.mode!=='free'||T.tl?'':'　（自由遊玩中）');
  const v=T.lastInp;$('inp').textContent=BN.map((n,b)=>(v>>b&1)?n:'·').join(' ')}
 function setPause(p){T.paused=p;rollC=T.frame;$('bPause').textContent=p?'▶ 繼續 (P)':'⏸ 暫停 (P)'}
 function ui(){
@@ -559,6 +577,7 @@ function ui(){
  const rw=v=>{if(v&&T.mode==='rec')T.rerec++;T.rew=v};
  $('bRew').onpointerdown=()=>rw(true);$('bRew').onpointerup=$('bRew').onpointerleave=()=>rw(false);
  $('sSpeed').onchange=e=>{T.speed=+e.target.value;acc=0};
+ $('sAlign').onchange=e=>{T.align=+e.target.value};
  $('bRecP').onclick=()=>startRec(true);$('bRecH').onclick=()=>startRec(false);
  $('bEdit').onclick=()=>{newEdit();setPause(true)};$('bPlay').onclick=startPlay;
  $('bStop').onclick=()=>{T.mode='free'};
@@ -566,14 +585,14 @@ function ui(){
  $('bSave').onclick=()=>nes&&saveSlot(T.slot);$('bLoad').onclick=()=>nes&&loadSlot(T.slot);
  $('bSaveF').onclick=()=>{const e=T.slots[T.slot];e?dl('slot'+T.slot+'.state',ser(e)):info('此存檔位是空的')};
  $('fState').onchange=async e=>{const f=e.target.files[0];if(!f||!nes)return;try{T.slots[T.slot]=de(await f.text());loadSlot(T.slot)}catch(x){info('❌ 存檔格式錯誤')}};
- $('bExp').onclick=()=>T.mov.length&&!T.anchor?dl((T.romName||'movie').replace(/\.nes$/i,'')+'.fm2',toFM2()):info(T.anchor?'從中途位置開始的電影請用 .nestas 匯出':'沒有電影可匯出');
- $('bExpJ').onclick=()=>T.mov.length?dl((T.romName||'movie').replace(/\.nes$/i,'')+'.nestas',ser({nestas:1,rom:T.romName,rerec:T.rerec,mov:b64(Uint8Array.from(T.mov)),anchor:T.anchor})):info('沒有電影可匯出');
+ $('bExp').onclick=()=>T.mov.length&&!T.anchor&&!T.sub?dl((T.romName||'movie').replace(/\.nes$/i,'')+'.fm2',toFM2()):info(T.sub?'輪詢（SubNESHawk）電影請用 .nestas 匯出':T.anchor?'從中途位置開始的電影請用 .nestas 匯出':'沒有電影可匯出');
+ $('bExpJ').onclick=()=>T.mov.length?dl((T.romName||'movie').replace(/\.nes$/i,'')+'.nestas',ser({nestas:1,sub:T.sub?1:0,align:T.align,rom:T.romName,rerec:T.rerec,mov:b64(Uint8Array.from(T.mov,x=>x&255)),mov2:b64(Uint8Array.from(T.mov,x=>x>>8&255)),anchor:T.anchor})):info('沒有電影可匯出');
  $('fMov').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await importFile(f)}catch(x){info('❌ '+(x&&x.message?x.message:'電影檔格式錯誤'))}};
  $('tasBox').ontoggle=e=>{rollOpen=e.target.open;if(rollOpen)drawRoll()};
  roll.onclick=e=>{const b=e.target.dataset.b;if(b===undefined||!nes)return;const f=+e.target.parentNode.dataset.f;if(editCell(f,+b)){drawRoll();hud();cx.putImageData(img,0,0)}};
  roll.onwheel=e=>{if(!T.paused)return;e.preventDefault();rollC=Math.max(0,rollC+(e.deltaY>0?3:-3));drawRoll()}}
 async function load(f){
- try{T.rom=new Uint8Array(await f.arrayBuffer());T.romName=f.name;APU.start();power();Object.assign(T,{mode:'free',mov:[],anchor:null,rerec:0,tl:false,slots:[]});setPause(false);info('執行中：'+f.name)}
+ try{T.rom=new Uint8Array(await f.arrayBuffer());T.romName=f.name;APU.start();power();Object.assign(T,{sub:false,mode:'free',mov:[],anchor:null,rerec:0,tl:false,slots:[]});setPause(false);info('執行中：'+f.name)}
  catch(e){info('❌ '+e.message)}}
 $('f').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
 addEventListener('dragover',e=>e.preventDefault());
